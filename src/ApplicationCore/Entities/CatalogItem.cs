@@ -55,12 +55,24 @@ public class CatalogItem : BaseEntity, IAggregateRoot
 
     public void UpdatePictureUri(string pictureName)
     {
-        if (string.IsNullOrEmpty(pictureName))
+        UpdatePictureUri(pictureName, DateTimeOffset.UtcNow);
+    }
+
+    public void UpdatePictureUri(string pictureName, DateTimeOffset utcTimestamp)
+    {
+        if (string.IsNullOrWhiteSpace(pictureName))
         {
             PictureUri = string.Empty;
             return;
         }
-        PictureUri = $"images\\products\\{pictureName}?{new DateTime().Ticks}";
+
+        var trimmed = pictureName.Trim();
+        if (trimmed.Contains("..") || trimmed.Contains('/') || trimmed.Contains('\\'))
+        {
+            throw new ArgumentException("Picture name must not contain path separators or '..'.", nameof(pictureName));
+        }
+
+        PictureUri = $"images/products/{trimmed}?{utcTimestamp.UtcTicks}";
     }
 
     public readonly record struct CatalogItemDetails
