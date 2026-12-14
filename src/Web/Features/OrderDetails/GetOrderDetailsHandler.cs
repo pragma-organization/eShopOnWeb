@@ -18,10 +18,15 @@ public class GetOrderDetailsHandler : IRequestHandler<GetOrderDetails, OrderDeta
     public async Task<OrderDetailViewModel?> Handle(GetOrderDetails request,
         CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.UserName))
+        {
+            return null;
+        }
+
         var spec = new OrderWithItemsByIdSpec(request.OrderId);
         var order = await _orderRepository.FirstOrDefaultAsync(spec, cancellationToken);
 
-        if (order == null)
+        if (order == null || !string.Equals(order.BuyerId, request.UserName, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
