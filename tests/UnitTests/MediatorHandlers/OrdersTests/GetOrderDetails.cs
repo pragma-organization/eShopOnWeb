@@ -14,19 +14,52 @@ namespace Microsoft.eShopWeb.UnitTests.MediatorHandlers.OrdersTests;
 public class GetOrderDetails
 {
     private readonly IReadRepository<Order> _mockOrderRepository =  Substitute.For<IReadRepository<Order>>();
+    private readonly Order _order;
     
     public GetOrderDetails()
     {
         var item = new OrderItem(new CatalogItemOrdered(1, "ProductName", "URI"), 10.00m, 10);
         var address = new Address("", "", "", "", "");
-        Order order = new Order("buyerId", address, new List<OrderItem> { item });
+        _order = new Order("buyerId", address, new List<OrderItem> { item });
                 
         _mockOrderRepository.FirstOrDefaultAsync(Arg.Any<OrderWithItemsByIdSpec>(), default)
-            .Returns(order);
+            .Returns(_order);
     }
 
     [Fact]
     public async Task NotBeNullIfOrderExists()
+    {
+        var request = new eShopWeb.Web.Features.OrderDetails.GetOrderDetails("buyerId", 0);
+
+        var handler = new GetOrderDetailsHandler(_mockOrderRepository);
+
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(0, result!.OrderNumber);
+        Assert.Equal(_order.OrderDate, result.OrderDate);
+        Assert.Equal(100.00m, result.Total);
+        Assert.NotNull(result.ShippingAddress);
+        var orderItem = Assert.Single(result.OrderItems);
+        Assert.Equal("ProductName", orderItem.ProductName);
+        Assert.Equal(10.00m, orderItem.UnitPrice);
+        Assert.Equal(10, orderItem.Units);
+    }
+
+    [Fact]
+    public async Task ReturnsOrderWhenUserNameDiffersOnlyByCase()
+    {
+        var request = new eShopWeb.Web.Features.OrderDetails.GetOrderDetails("BUYERID", 0);
+
+        var handler = new GetOrderDetailsHandler(_mockOrderRepository);
+
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task ReturnsNullWhenUserNameDoesNotMatchBuyer()
     {
         var request = new eShopWeb.Web.Features.OrderDetails.GetOrderDetails("SomeUserName", 0);
 
@@ -34,6 +67,37 @@ public class GetOrderDetails
 
         var result = await handler.Handle(request, CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task ReturnsNullWhenOrderNotFound()
+    {
+        _mockOrderRepository.FirstOrDefaultAsync(Arg.Any<OrderWithItemsByIdSpec>(), default)
+            .Returns((Order?)null);
+        var request = new eShopWeb.Web.Features.OrderDetails.GetOrderDetails("buyerId", 0);
+
+        var handler = new GetOrderDetailsHandler(_mockOrderRepository);
+
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        Assert.Null(result);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task ReturnsNullWithoutQueryingWhenUserNameIsBlank(string? userName)
+    {
+        var request = new eShopWeb.Web.Features.OrderDetails.GetOrderDetails(userName!, 0);
+
+        var handler = new GetOrderDetailsHandler(_mockOrderRepository);
+
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        Assert.Null(result);
+        await _mockOrderRepository.DidNotReceive()
+            .FirstOrDefaultAsync(Arg.Any<ISpecification<Order>>(), Arg.Any<CancellationToken>());
     }
 }
