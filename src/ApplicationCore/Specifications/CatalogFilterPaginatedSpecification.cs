@@ -5,7 +5,8 @@ namespace Microsoft.eShopWeb.ApplicationCore.Specifications;
 
 public class CatalogFilterPaginatedSpecification : Specification<CatalogItem>
 {
-    public CatalogFilterPaginatedSpecification(int skip, int take, int? brandId, int? typeId)
+    public CatalogFilterPaginatedSpecification(int skip, int take, int? brandId, int? typeId,
+        string? searchTerm = null, decimal? minPrice = null, decimal? maxPrice = null)
         : base()
     {
         if (take == 0)
@@ -14,7 +15,22 @@ public class CatalogFilterPaginatedSpecification : Specification<CatalogItem>
         }
         Query
             .Where(i => (!brandId.HasValue || i.CatalogBrandId == brandId) &&
-            (!typeId.HasValue || i.CatalogTypeId == typeId))
-            .Skip(skip).Take(take);
+            (!typeId.HasValue || i.CatalogTypeId == typeId));
+
+        var term = searchTerm?.Trim().ToLower() ?? string.Empty;
+        if (term.Length > 0)
+        {
+            Query.Where(i => i.Name.ToLower().Contains(term) || i.Description.ToLower().Contains(term));
+        }
+        if (minPrice is decimal min)
+        {
+            Query.Where(i => i.Price >= min);
+        }
+        if (maxPrice is decimal max)
+        {
+            Query.Where(i => i.Price <= max);
+        }
+
+        Query.Skip(skip).Take(take);
     }
 }

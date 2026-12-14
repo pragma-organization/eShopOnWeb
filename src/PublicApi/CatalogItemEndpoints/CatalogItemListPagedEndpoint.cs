@@ -2,6 +2,7 @@
 using System.Linq;
 using System.Threading.Tasks;
 using AutoMapper;
+using BlazorShared.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -29,27 +30,47 @@ public class CatalogItemListPagedEndpoint : IEndpoint<IResult, ListPagedCatalogI
     public void AddRoute(IEndpointRouteBuilder app)
     {
         app.MapGet("api/catalog-items",
-            async (int? pageSize, int? pageIndex, int? catalogBrandId, int? catalogTypeId, IRepository<CatalogItem> itemRepository) =>
+            async (int? pageSize, int? pageIndex, int? catalogBrandId, int? catalogTypeId,
+                string? searchTerm, decimal? minPrice, decimal? maxPrice, IRepository<CatalogItem> itemRepository) =>
             {
-                return await HandleAsync(new ListPagedCatalogItemRequest(pageSize, pageIndex, catalogBrandId, catalogTypeId), itemRepository);
+                return await HandleAsync(new ListPagedCatalogItemRequest(pageSize, pageIndex, catalogBrandId, catalogTypeId,
+                    searchTerm, minPrice, maxPrice), itemRepository);
             })
             .Produces<ListPagedCatalogItemResponse>()
+            .Produces<ErrorDetails>(StatusCodes.Status400BadRequest)
             .WithTags("CatalogItemEndpoints");
     }
 
     public async Task<IResult> HandleAsync(ListPagedCatalogItemRequest request, IRepository<CatalogItem> itemRepository)
     {
+        if (request.MinPrice < 0)
+        {
+            return Results.BadRequest(new ErrorDetails { StatusCode = StatusCodes.Status400BadRequest, Message = "minPrice must not be negative." });
+        }
+        if (request.MaxPrice < 0)
+        {
+            return Results.BadRequest(new ErrorDetails { StatusCode = StatusCodes.Status400BadRequest, Message = "maxPrice must not be negative." });
+        }
+        if (request.MinPrice > request.MaxPrice)
+        {
+            return Results.BadRequest(new ErrorDetails { StatusCode = StatusCodes.Status400BadRequest, Message = "minPrice must not be greater than maxPrice." });
+        }
+
         await Task.Delay(1000);
         var response = new ListPagedCatalogItemResponse(request.CorrelationId());
 
-        var filterSpec = new CatalogFilterSpecification(request.CatalogBrandId, request.CatalogTypeId);
+        var filterSpec = new CatalogFilterSpecification(request.CatalogBrandId, request.CatalogTypeId,
+            request.SearchTerm, request.MinPrice, request.MaxPrice);
         int totalItems = await itemRepository.CountAsync(filterSpec);
 
         var pagedSpec = new CatalogFilterPaginatedSpecification(
             skip: request.PageIndex * request.PageSize,
             take: request.PageSize,
             brandId: request.CatalogBrandId,
-            typeId: request.CatalogTypeId);
+            typeId: request.CatalogTypeId,
+            searchTerm: request.SearchTerm,
+            minPrice: request.MinPrice,
+            maxPrice: request.MaxPrice);
 
         var items = await itemRepository.ListAsync(pagedSpec);
 

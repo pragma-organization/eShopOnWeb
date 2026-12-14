@@ -5,9 +5,24 @@ namespace Microsoft.eShopWeb.ApplicationCore.Specifications;
 
 public class CatalogFilterSpecification : Specification<CatalogItem>
 {
-    public CatalogFilterSpecification(int? brandId, int? typeId)
+    public CatalogFilterSpecification(int? brandId, int? typeId,
+        string? searchTerm = null, decimal? minPrice = null, decimal? maxPrice = null)
     {
         Query.Where(i => (!brandId.HasValue || i.CatalogBrandId == brandId) &&
             (!typeId.HasValue || i.CatalogTypeId == typeId));
+
+        var term = searchTerm?.Trim().ToLower() ?? string.Empty;
+        if (term.Length > 0)
+        {
+            Query.Where(i => i.Name.ToLower().Contains(term) || i.Description.ToLower().Contains(term));
+        }
+        if (minPrice is decimal min)
+        {
+            Query.Where(i => i.Price >= min);
+        }
+        if (maxPrice is decimal max)
+        {
+            Query.Where(i => i.Price <= max);
+        }
     }
 }
