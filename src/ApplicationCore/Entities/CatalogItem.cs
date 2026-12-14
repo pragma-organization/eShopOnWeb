@@ -53,14 +53,23 @@ public class CatalogItem : BaseEntity, IAggregateRoot
         CatalogTypeId = catalogTypeId;
     }
 
-    public void UpdatePictureUri(string pictureName)
+    public void UpdatePictureUri(string pictureName) => UpdatePictureUri(pictureName, DateTimeOffset.UtcNow);
+
+    public void UpdatePictureUri(string pictureName, DateTimeOffset utcTimestamp)
     {
-        if (string.IsNullOrEmpty(pictureName))
+        if (string.IsNullOrWhiteSpace(pictureName))
         {
             PictureUri = string.Empty;
             return;
         }
-        PictureUri = $"images\\products\\{pictureName}?{new DateTime().Ticks}";
+
+        var trimmed = pictureName.Trim();
+        if (trimmed.Contains("..") || trimmed.IndexOfAny(new[] { '/', '\\' }) >= 0)
+        {
+            throw new ArgumentException("Picture name must not contain path segments.", nameof(pictureName));
+        }
+
+        PictureUri = $"images/products/{trimmed}?{utcTimestamp.UtcTicks}";
     }
 
     public readonly record struct CatalogItemDetails
